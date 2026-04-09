@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Customer Care Chatbot</title>
+  <style>
+    :root {
+      --primary: #0078d4;
+      --primary-dark: #005a9e;
+      --bg: #f4f6f8;
+      --chat-bg: #ffffff;
+      --user-msg: #0078d4;
+      --bot-msg: #e9ecef;
+      --text: #333;
+      --light-text: #666;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+
+    .chat-container {
+      width: 100%; max-width: 420px; height: 600px;
+      background: var(--chat-bg); border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+      display: flex; flex-direction: column; overflow: hidden;
+      position: relative;
+    }
+
+    .chat-header {
+      background: var(--primary); color: white; padding: 16px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .chat-header h2 { font-size: 18px; font-weight: 600; }
+    .btn {
+      padding: 8px 12px; border: none; border-radius: 8px; cursor: pointer;
+      font-size: 13px; transition: 0.2s;
+    }
+    .btn-outline { background: transparent; border: 1px solid white; color: white; }
+    .btn-outline:hover { background: rgba(255,255,255,0.2); }
+
+    .chat-box {
+      flex: 1; padding: 16px; overflow-y: auto; background: #fafbfc;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .message {
+      max-width: 85%; padding: 12px 16px; border-radius: 16px;
+      font-size: 14px; line-height: 1.5; word-wrap: break-word;
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .user-msg { background: var(--user-msg); color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+    .bot-msg { background: var(--bot-msg); color: var(--text); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .typing { background: var(--bot-msg); color: var(--light-text); font-style: italic; font-size: 12px; }
+
+    .input-area { padding: 12px; border-top: 1px solid #e0e0e0; display: flex; gap: 8px; background: white; }
+    #userInput { flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 24px; outline: none; font-size: 14px; }
+    #sendBtn { background: var(--primary); color: white; padding: 0 18px; font-weight: 500; }
+    #sendBtn:hover { background: var(--primary-dark); }
+
+    /* Admin Panel */
+    .admin-panel {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      background: white; z-index: 10; padding: 20px; display: flex; flex-direction: column;
+      transform: translateX(100%); transition: transform 0.3s ease;
+    }
+    .admin-panel.active { transform: translateX(0); }
+    .admin-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .admin-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+    .admin-form input { padding: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; }
+    .admin-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+    .saved-list { flex: 1; overflow-y: auto; margin-bottom: 10px; }
+    .saved-item {
+      background: #f8f9fa; padding: 12px; border-radius: 8px; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+    }
+    .saved-item div { flex: 1; margin-right: 8px; }
+    .saved-item strong { display: block; margin-bottom: 4px; }
+    .delete-btn { background: #dc3545; color: white; padding: 4px 8px; font-size: 12px; }
+    .delete-btn:hover { background: #c82333; }
+  </style>
+</head>
+<body>
+
+  <div class="chat-container">
+    <header class="chat-header">
+      <h2>💬 Customer Care Bot</h2>
+      <button id="openAdmin" class="btn btn-outline">⚙️ Admin</button>
+    </header>
+
+    <div id="chatBox" class="chat-box"></div>
+
+    <div class="input-area">
+      <input type="text" id="userInput" placeholder="Type your question..." autocomplete="off">
+      <button id="sendBtn" class="btn">Send</button>
+    </div>
+
+    <!-- Admin Panel Overlay -->
+    <div id="adminPanel" class="admin-panel">
+      <div class="admin-header">
+        <h3>🔐 Admin Knowledge Base</h3>
+        <button id="closeAdmin" class="btn">✕ Close</button>
+      </div>
+      <form id="adminForm" class="admin-form">
+        <input type="text" id="adminQuestion" placeholder="Expected question / keywords (e.g., refund policy)" required>
+        <input type="text" id="adminAnswer" placeholder="Bot response" required>
+        <div class="admin-actions">
+          <button type="submit" class="btn" style="background: var(--primary); color: white; flex: 1;">Save Info</button>
+          <button type="button" id="clearAll" class="btn" style="background: #6c757d; color: white;">Clear All</button>
+        </div>
+      </form>
+      <div id="savedList" class="saved-list"></div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // DOM Elements
+      const chatBox = document.getElementById('chatBox');
+      const userInput = document.getElementById('userInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const openAdmin = document.getElementById('openAdmin');
+      const closeAdmin = document.getElementById('closeAdmin');
+      const adminPanel = document.getElementById('adminPanel');
+      const adminForm = document.getElementById('adminForm');
+      const adminQuestion = document.getElementById('adminQuestion');
+      const adminAnswer = document.getElementById('adminAnswer');
+      const savedList = document.getElementById('savedList');
+      const clearAll = document.getElementById('clearAll');
+
+      // State
+      let knowledgeBase = JSON.parse(localStorage.getItem('chatbot_kb')) || [];
+
+      // Init
+      addMessage('bot', '👋 Hello! How can I assist you today?');
+      renderSavedList();
+
+      // Toggle Admin Panel
+      openAdmin.addEventListener('click', () => adminPanel.classList.add('active'));
+      closeAdmin.addEventListener('click', () => adminPanel.classList.remove('active'));
+
+      // Admin Form Submit
+      adminForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = adminQuestion.value.trim().toLowerCase();
+        const a = adminAnswer.value.trim();
+        if (q && a) {
+          // Clean & split keywords for matching
+          const keywords = q.replace(/[^\w\s]/gi, '').split(/\s+/);
+          knowledgeBase.push({ question: q, answer: a, keywords });
+          localStorage.setItem('chatbot_kb', JSON.stringify(knowledgeBase));
+          adminQuestion.value = '';
+          adminAnswer.value = '';
+          renderSavedList();
+          addMessage('bot', '✅ Information saved successfully!');
+        }
+      });
+
+      // Clear All Data
+      clearAll.addEventListener('click', () => {
+        if (confirm('Delete all saved knowledge? This cannot be undone.')) {
+          knowledgeBase = [];
+          localStorage.removeItem('chatbot_kb');
+          renderSavedList();
+        }
+      });
+
+      // Render Saved List
+      function renderSavedList() {
+        savedList.innerHTML = '';
+        if (knowledgeBase.length === 0) {
+          savedList.innerHTML = '<p style="text-align:center; color:#888; padding:20px;">No information saved yet.</p>';
+          return;
+        }
+        knowledgeBase.forEach((item, index) => {
+          const li = document.createElement('div');
+          li.className = 'saved-item';
+          li.innerHTML = `
+            <div><strong>Q:</strong> ${item.question}<br><strong>A:</strong> ${item.answer}</div>
+            <button class="btn delete-btn" data-idx="${index}">🗑️</button>
+          `;
+          savedList.appendChild(li);
+        });
+      }
+
+      // Delete Handler
+      savedList.addEventListener('click', (e) => {
+        if (e.target.classList.contains('delete-btn')) {
+          const idx = e.target.getAttribute('data-idx');
+          knowledgeBase.splice(idx, 1);
+          localStorage.setItem('chatbot_kb', JSON.stringify(knowledgeBase));
+          renderSavedList();
+        }
+      });
+
+      // Chat Functionality
+      sendBtn.addEventListener('click', sendMessage);
+      userInput.addEventListener('keypress', (e) => e.key === 'Enter' && sendMessage());
+
+      function sendMessage() {
+        const text = userInput.value.trim();
+        if (!text) return;
+
+        addMessage('user', text);
+        userInput.value = '';
+        userInput.focus();
+
+        // Simulate bot thinking
+        showTyping();
+        setTimeout(() => {
+          removeTyping();
+          const response = getBotResponse(text.toLowerCase());
+          addMessage('bot', response);
+        }, 800);
+      }
+
+      function addMessage(sender, text) {
+        const msg = document.createElement('div');
+        msg.className = `message ${sender}-msg`;
+        msg.textContent = text;
+        chatBox.appendChild(msg);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function showTyping() {
+        const t = document.createElement('div');
+        t.className = 'message typing';
+        t.id = 'typing-indicator';
+        t.textContent = 'Bot is typing...';
+        chatBox.appendChild(t);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function removeTyping() {
+        const t = document.getElementById('typing-indicator');
+        if (t) t.remove();
+      }
+
+      // 🤖 "AI" Matching Engine
+      function getBotResponse(input) {
+        const cleanInput = input.replace(/[^\w\s]/gi, '');
+        let bestMatch = null;
+        let maxScore = 0;
+
+        knowledgeBase.forEach(item => {
+          let score = 0;
+          // Exact phrase match
+          if (cleanInput.includes(item.question.replace(/[^\w\s]/gi, ''))) score += 50;
+          // Keyword overlap
+          item.keywords.forEach(kw => {
+            if (cleanInput.includes(kw)) score += 25;
+          });
+          if (score > maxScore) {
+            maxScore = score;
+            bestMatch = item;
+          }
+        });
+
+        if (maxScore >= 25 && bestMatch) return bestMatch.answer;
+        return "🤔 I don't have an answer for that yet. Please ask an admin to add this to my knowledge base, or contact human support.";
+      }
+    });
+  </script>
+</body>
+</html>
