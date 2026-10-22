@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Customer Care Chatbot</title>
+  <title>Customer Care FAQ Chatbot Prototype</title>
   <style>
     :root {
       --primary: #0078d4;
@@ -236,7 +236,7 @@
         if (t) t.remove();
       }
 
-      // 🤖 "AI" Matching Engine
+      // Rule-based phrase and keyword matching
       function getBotResponse(input) {
         const cleanInput = input.replace(/[^\w\s]/gi, '');
         let bestMatch = null;
